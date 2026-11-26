@@ -9,6 +9,7 @@ import type {
   ShoppingItem,
 } from "@/lib/notion";
 import { colorFor } from "@/lib/colors";
+import { TITLE_SEPARATOR, joinTitleNumber } from "@/lib/title";
 import {
   coalesceQueue,
   enqueue,
@@ -173,6 +174,7 @@ export default function Home() {
   // 編集パネル
   const [editableFields, setEditableFields] = useState<EditableField[]>([]);
   const [titleParts, setTitleParts] = useState<string[]>([]);
+  const [titleNumberProp, setTitleNumberProp] = useState<string | null>(null);
   const [noteProp, setNoteProp] = useState<string | null>(null);
   const [urlProps, setUrlProps] = useState<string[]>([]);
   const [editing, setEditing] = useState<Set<string>>(new Set());
@@ -190,6 +192,7 @@ export default function Home() {
     setStatusTodo(data.statusTodoValue ?? null);
     setEditableFields(data.editableFields ?? []);
     setTitleParts(data.titleParts ?? []);
+    setTitleNumberProp(data.titleNumberProp ?? null);
     setNoteProp(data.noteProp ?? null);
     setUrlProps(data.urlProps ?? []);
     setDemo(data.demo ?? false);
@@ -482,11 +485,12 @@ export default function Home() {
       demo,
       editableFields,
       titleParts,
+      titleNumberProp,
       noteProp,
       urlProps,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, fields, groupBy, doneProp, priceProp, statusProp, statusComplete, statusTodo, demo, loading, editableFields, titleParts, noteProp, urlProps, activeDb]);
+  }, [items, fields, groupBy, doneProp, priceProp, statusProp, statusComplete, statusTodo, demo, loading, editableFields, titleParts, titleNumberProp, noteProp, urlProps, activeDb]);
 
   const fieldMap = useMemo(() => {
     const m = new Map<string, GroupField>();
@@ -618,9 +622,15 @@ export default function Home() {
   function rebuildDisplay(item: ShoppingItem, d: Record<string, EditValue>) {
     const title =
       titleParts
-        .map((n) => asStr(d[n]).trim())
+        .map((n, i) => {
+          const v = asStr(d[n]).trim();
+          // 先頭(タイトル列)には番号を「 - 」でつなぐ
+          return i === 0 && titleNumberProp
+            ? joinTitleNumber(v, asStr(d[titleNumberProp]).trim())
+            : v;
+        })
         .filter(Boolean)
-        .join(" / ") || "(名称未設定)";
+        .join(TITLE_SEPARATOR) || "(名称未設定)";
 
     let price = item.price;
     if (priceProp && priceProp in d) {

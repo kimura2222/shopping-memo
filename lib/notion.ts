@@ -1,4 +1,5 @@
 import { Client } from "@notionhq/client";
+import { TITLE_SEPARATOR, joinTitleNumber } from "./title";
 
 export const notionToken = process.env.NOTION_TOKEN;
 export const rawDatabaseId = process.env.NOTION_DATABASE_ID;
@@ -103,6 +104,7 @@ export interface ItemsResponse {
   // 編集パネル用
   editableFields: EditableField[];
   titleParts: string[]; // タイトルを構成する列(この順に連結)
+  titleNumberProp: string | null; // 先頭の列の後ろに「 - 」でつなぐ番号列
   noteProp: string | null;
   urlProps: string[];
   error?: string;
@@ -117,7 +119,8 @@ const NOTE_NAMES = ["メモ", "備考", "概要", "note", "notes", "memo", "comm
 const ADDRESS_NAMES = ["住所", "所在地", "address", "addr", "location"];
 // タイトルに連結する列(この順に「 / 」で連結)。タイトル型の列を先頭に置く。
 const TITLE_PART_NAMES = ["作者", "サークル名", "名前", "品名", "name", "author", "circle"];
-const TITLE_SEPARATOR = " / ";
+// タイトル列のすぐ後ろに「 - 」でつなぐ番号の列(例: サークル - 21a / 作者 / サークル名)
+const TITLE_NUMBER_NAMES = ["番号", "スペース番号", "number", "no"];
 const GROUP_PREFERENCE = ["状態", "ステータス", "カテゴリ", "カテゴリー", "分類", "種類", "category", "status"];
 
 function pickByName(
@@ -236,6 +239,8 @@ const EDITABLE_TYPES: EditFieldType[] = [
 
 export interface Schema {
   titleName: string | null;
+  /** タイトル列の後ろに「 - 」でつなぐ番号列 */
+  titleNumberName: string | null;
   /** タイトルに連結する追加列(タイトル型の後ろに順に連結) */
   titleExtra: string[];
   /** どれも空だったとき最後の頼みにする全 rich_text 列 */
@@ -271,11 +276,19 @@ export function buildSchema(properties: Record<string, any>): Schema {
   const urlNames = entries.filter(([, p]) => p.type === "url").map(([n]) => n);
   const noteEntry = pickByName(entries, NOTE_NAMES, "rich_text");
   const addressEntry = pickByName(entries, ADDRESS_NAMES, "rich_text");
+  // 番号列: 「<タイトル列名>（番号）」を優先、無ければ候補名のテキスト列
+  const titleName = titleEntry?.[0];
+  const numberEntry =
+    (titleName
+      ? pickByName(entries, [`${titleName}（番号）`, `${titleName}(番号)`], "rich_text")
+      : undefined) ?? pickByName(entries, TITLE_NUMBER_NAMES, "rich_text");
 
   const richTexts = entries
     .filter(([, p]) => p.type === "rich_text")
     .map(([n]) => n)
-    .filter((n) => n !== noteEntry?.[0] && n !== addressEntry?.[0]);
+    .filter(
+      (n) => n !== noteEntry?.[0] && n !== addressEntry?.[0] && n !== numberEntry?.[0]
+    );
 
   // タイトルに連結する追加列(候補名の順、実在するものだけ)
   const titleExtra = TITLE_PART_NAMES.map((n) =>
@@ -369,6 +382,7 @@ export function buildSchema(properties: Record<string, any>): Schema {
 
   return {
     titleName: titleEntry?.[0] ?? null,
+    titleNumberName: numberEntry?.[0] ?? null,
     titleExtra,
     titleFallbacks,
     doneName: doneEntry?.[0] ?? null,
@@ -395,7 +409,10 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
   const partNames = [schema.titleName, ...schema.titleExtra].filter(Boolean) as string[];
   const parts: string[] = [];
   for (const name of partNames) {
-    const v = propToString(props[name]);
+    let v = propToString(props[name]);
+    if (name === schema.titleName && schema.titleNumberName) {
+      v = joinTitleNumber(v, propToString(props[schema.titleNumberName]));
+    }
     if (v) parts.push(v);
   }
   let title = parts.join(TITLE_SEPARATOR);
@@ -417,6 +434,7 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
   const used = new Set(
     [
       ...partNames,
+      schema.titleNumberName,
       ...schema.urlNames,
       schema.doneName,
       schema.conditionalName,

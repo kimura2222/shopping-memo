@@ -22,6 +22,7 @@ export interface CachedData {
   demo: boolean;
   editableFields: EditableField[];
   titleParts: string[];
+  titleNumberProp?: string | null;
   noteProp: string | null;
   urlProps: string[];
 }

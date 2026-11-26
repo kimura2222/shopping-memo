@@ -34,6 +34,7 @@ export async function GET(request: Request) {
       statusTodoValue: null,
       editableFields: [],
       titleParts: [],
+      titleNumberProp: null,
       noteProp: "メモ",
       urlProps: [],
     };
@@ -81,6 +82,7 @@ export async function GET(request: Request) {
       statusTodoValue: schema.statusTodoValue,
       editableFields: schema.editableFields,
       titleParts: [schema.titleName, ...schema.titleExtra].filter(Boolean) as string[],
+      titleNumberProp: schema.titleNumberName,
       noteProp: schema.noteName,
       urlProps: schema.urlNames,
     };
@@ -101,6 +103,7 @@ export async function GET(request: Request) {
       statusTodoValue: null,
       editableFields: [],
       titleParts: [],
+      titleNumberProp: null,
       noteProp: null,
       urlProps: [],
       error:
