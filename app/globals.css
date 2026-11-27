@@ -345,6 +345,16 @@ body {
   opacity: 0.8;
 }
 
+.detail-condition {
+  margin-bottom: 10px;
+}
+
+.detail-condition .flag-badge {
+  margin-right: 0;
+  font-size: 13px;
+  padding: 5px 12px;
+}
+
 .checkbox {
   appearance: none;
   -webkit-appearance: none;

@@ -792,38 +792,35 @@ export default function Home() {
     }
   }
 
-  // 条件付きバッジ。URLを選んでいて条件URLがあればページを直接開き、
-  // それ以外(画像など)は詳細を開く(画像はページ本文に貼ってある)。
+  // 条件付きバッジのURL。URLを選んでいて(チェック式なら常に)条件URLがあるときだけ。
+  function conditionBadgeUrl(item: ShoppingItem): string | null {
+    const types = item.conditionTypes ?? [];
+    const wantsUrl = types.length === 0 || types.some((t) => /url|リンク|ページ|web/i.test(t));
+    return item.conditionUrl && wantsUrl ? item.conditionUrl : null;
+  }
+
+  // 条件付きバッジ(詳細の中の先頭に出す。一覧では赤枠だけで知らせる)。
+  // URLならタップでページを開く。画像などは下に本文の画像が出ているので表示だけ。
   function renderConditionBadge(item: ShoppingItem) {
     const types = item.conditionTypes ?? [];
     const label = types.length ? `要認証 ${types.join("・")}` : "要認証";
-    const wantsUrl = types.length === 0 || types.some((t) => /url|リンク|ページ|web/i.test(t));
-    if (item.conditionUrl && wantsUrl) {
-      return (
-        <a
-          className="flag-badge flag-action"
-          href={item.conditionUrl}
-          target="_blank"
-          rel="noreferrer"
-          title="条件のページを開く"
-        >
-          {label} ↗
-        </a>
-      );
-    }
-    // チェック式で条件の中身が無いものは、今までどおりの表示だけのバッジ
-    if (types.length === 0) return <span className="flag-badge">{label}</span>;
+    const url = conditionBadgeUrl(item);
     return (
-      <button
-        type="button"
-        className="flag-badge flag-action"
-        onClick={() => {
-          if (!expanded.has(item.id)) toggleDetail(item);
-        }}
-        title="詳細(条件の画像など)を開く"
-      >
-        {label} ▾
-      </button>
+      <div className="detail-condition">
+        {url ? (
+          <a
+            className="flag-badge flag-action"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            title="条件のページを開く"
+          >
+            {label} ↗
+          </a>
+        ) : (
+          <span className="flag-badge">{label}</span>
+        )}
+      </div>
     );
   }
 
@@ -1117,7 +1114,6 @@ export default function Home() {
                     <div className="item-body">
                       <div className="item-row">
                         <span className="item-title">
-                          {item.flagged && renderConditionBadge(item)}
                           {item.title}
                         </span>
                         {item.price != null && (
@@ -1204,9 +1200,17 @@ export default function Home() {
 
                       {expanded.has(item.id) && (
                         <div className="detail">
+                          {item.flagged && renderConditionBadge(item)}
                           {item.links.length > 0 && (
                             <div className="detail-links">
-                              {item.links.map((l) => (
+                              {item.links
+                                // バッジで開ける条件URLは二重に並べない
+                                .filter(
+                                  (l) =>
+                                    !(item.flagged && conditionBadgeUrl(item) === l.url &&
+                                      l.label === conditionUrlProp)
+                                )
+                                .map((l) => (
                                 <a
                                   key={l.label}
                                   className="detail-link"
