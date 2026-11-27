@@ -130,6 +130,26 @@ function jpCompare(a: string, b: string): number {
   return A.length - B.length;
 }
 
+// 端末に保存された古い版のデータには、後から足した項目が無いことがある。
+// 足りない項目を既定値で補ってから使う(無いまま読むと画面ごと落ちる)。
+function normalizeItem(it: Partial<ShoppingItem> & { id: string }): ShoppingItem {
+  return {
+    title: "(名称未設定)",
+    done: false,
+    price: null,
+    note: null,
+    address: null,
+    flagged: false,
+    conditionUrl: null,
+    ...it,
+    links: it.links ?? [],
+    values: it.values ?? {},
+    extra: it.extra ?? [],
+    edit: it.edit ?? {},
+    conditionTypes: it.conditionTypes ?? [],
+  };
+}
+
 export default function Home() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [fields, setFields] = useState<GroupField[]>([]);
@@ -185,7 +205,7 @@ export default function Home() {
 
   // 取得データ(サーバー/キャッシュ共通)を画面状態へ反映
   function applyData(data: Partial<CachedData> & Partial<ItemsResponse>, fromCache: boolean) {
-    setItems(data.items ?? []);
+    setItems((data.items ?? []).map(normalizeItem));
     setFields(data.fields ?? []);
     setDoneProp(data.doneProp ?? null);
     setPriceProp(data.priceProp ?? null);
@@ -775,7 +795,7 @@ export default function Home() {
   // 条件付きバッジ。URLを選んでいて条件URLがあればページを直接開き、
   // それ以外(画像など)は詳細を開く(画像はページ本文に貼ってある)。
   function renderConditionBadge(item: ShoppingItem) {
-    const types = item.conditionTypes;
+    const types = item.conditionTypes ?? [];
     const label = types.length ? `要認証 ${types.join("・")}` : "要認証";
     const wantsUrl = types.length === 0 || types.some((t) => /url|リンク|ページ|web/i.test(t));
     if (item.conditionUrl && wantsUrl) {
