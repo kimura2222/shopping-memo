@@ -331,6 +331,20 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* タップできる条件バッジ(条件のページ・詳細を開く) */
+.flag-badge.flag-action {
+  border: none;
+  font-family: inherit;
+  line-height: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 3px 10px; /* 指で押しやすいよう少し大きく */
+}
+
+.flag-badge.flag-action:active {
+  opacity: 0.8;
+}
+
 .checkbox {
   appearance: none;
   -webkit-appearance: none;

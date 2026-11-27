@@ -82,8 +82,12 @@ export interface ShoppingItem {
   extra: { name: string; value: string }[];
   /** 編集用の生の値(列名 → 値)。編集パネルの初期値に使う。 */
   edit: Record<string, EditValue>;
-  /** 「条件付き(要認証)」チェックが入っているか。目立たせる用。 */
+  /** 条件付き(要認証)か。チェック式ならチェックあり、選択式なら何か選ばれているとき。 */
   flagged: boolean;
+  /** 選択式の条件付き列で選ばれている種類(例: URL・画像)。チェック式なら空。 */
+  conditionTypes: string[];
+  /** 条件として見せるページのURL(「条件」で始まるURL列) */
+  conditionUrl: string | null;
 }
 
 export interface ItemsResponse {
@@ -107,13 +111,18 @@ export interface ItemsResponse {
   titleNumberProp: string | null; // 先頭の列の後ろに「 - 」でつなぐ番号列
   noteProp: string | null;
   urlProps: string[];
+  // 条件付き(要認証)の列。選択式ならタグ表示せずバッジで見せる
+  conditionProp: string | null;
+  conditionUrlProp: string | null;
   error?: string;
 }
 
 // ---- 列名の候補(型で判定 + 名前で優先) ----
 const DONE_NAMES = ["完了", "購入済", "購入済み", "済", "done", "checked", "bought", "get", "getした"];
-// 「条件付き(購入時に要認証)」を示すチェックボックス列の候補
+// 「条件付き(購入時に要認証)」を示す列の候補(チェックボックス、または種類を選ぶ選択式)
 const CONDITIONAL_NAMES = ["条件付き", "条件付", "要認証", "認証", "conditional", "flag"];
+// 条件として見せるページのURL列(名前が「条件」「認証」で始まるURL列)
+const CONDITION_URL_PREFIXES = ["条件", "認証", "condition"];
 const PRICE_NAMES = ["値段", "価格", "金額", "料金", "price", "cost"];
 const NOTE_NAMES = ["メモ", "備考", "概要", "note", "notes", "memo", "comment"];
 const ADDRESS_NAMES = ["住所", "所在地", "address", "addr", "location"];
@@ -247,6 +256,7 @@ export interface Schema {
   titleFallbacks: string[];
   doneName: string | null;
   conditionalName: string | null;
+  conditionUrlName: string | null;
   priceName: string | null;
   urlNames: string[];
   noteName: string | null;
@@ -267,13 +277,22 @@ export function buildSchema(properties: Record<string, any>): Schema {
   const titleEntry = firstOfType(entries, "title");
   const doneEntry =
     pickByName(entries, DONE_NAMES, "checkbox") ?? firstOfType(entries, "checkbox");
-  // 条件付き(要認証)チェックボックス: 名前一致を優先、無ければ done 以外のチェックボックス
+  // 条件付き(要認証): 名前一致(チェック/選択式)を優先、無ければ done 以外のチェックボックス
   const conditionalEntry =
     pickByName(entries, CONDITIONAL_NAMES, "checkbox") ??
+    pickByName(entries, CONDITIONAL_NAMES, "multi_select") ??
+    pickByName(entries, CONDITIONAL_NAMES, "select") ??
     entries.find(([n, p]) => p.type === "checkbox" && n !== doneEntry?.[0]);
+  const conditionUrlEntry = entries.find(
+    ([n, p]) =>
+      p.type === "url" &&
+      CONDITION_URL_PREFIXES.some((pre) => n.toLowerCase().startsWith(pre))
+  );
   const priceEntry =
     pickByName(entries, PRICE_NAMES, "number") ?? firstOfType(entries, "number");
-  const urlNames = entries.filter(([, p]) => p.type === "url").map(([n]) => n);
+  const urlNames = entries
+    .filter(([n, p]) => p.type === "url" && n !== conditionUrlEntry?.[0])
+    .map(([n]) => n);
   const noteEntry = pickByName(entries, NOTE_NAMES, "rich_text");
   const addressEntry = pickByName(entries, ADDRESS_NAMES, "rich_text");
   // 番号列: 「<タイトル列名>（番号）」を優先、無ければ候補名のテキスト列
@@ -387,6 +406,7 @@ export function buildSchema(properties: Record<string, any>): Schema {
     titleFallbacks,
     doneName: doneEntry?.[0] ?? null,
     conditionalName: conditionalEntry?.[0] ?? null,
+    conditionUrlName: conditionUrlEntry?.[0] ?? null,
     priceName: priceEntry?.[0] ?? null,
     urlNames,
     noteName: noteEntry?.[0] ?? null,
@@ -438,6 +458,7 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
       ...schema.urlNames,
       schema.doneName,
       schema.conditionalName,
+      schema.conditionUrlName,
       schema.priceName,
       schema.noteName,
       schema.addressName,
@@ -446,9 +467,12 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
   );
 
   const done = schema.doneName ? props[schema.doneName]?.checkbox === true : false;
-  const flagged = schema.conditionalName
-    ? props[schema.conditionalName]?.checkbox === true
-    : false;
+  const condProp = schema.conditionalName ? props[schema.conditionalName] : undefined;
+  const conditionTypes = propToOptionNames(condProp);
+  const flagged = condProp?.type === "checkbox" ? condProp.checkbox === true : conditionTypes.length > 0;
+  const conditionUrl = schema.conditionUrlName
+    ? propToString(props[schema.conditionUrlName]) || null
+    : null;
 
   let price: number | null = null;
   if (schema.priceName) {
@@ -461,6 +485,8 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
     const u = propToString(props[name]);
     if (u) links.push({ label: name, url: u });
   }
+  // 条件URLも詳細の中に並べる(バッジから直接開けるのとは別に)
+  if (conditionUrl) links.push({ label: schema.conditionUrlName!, url: conditionUrl });
   // place(場所)型は地図リンク(列名そのままのラベル)。埋め込み住所は住所列が無い時のフォールバック。
   const placeAddrParts: string[] = [];
   for (const [name, prop] of Object.entries(props)) {
@@ -495,5 +521,19 @@ export function normalizePage(page: any, schema: Schema): ShoppingItem {
     edit[f.name] = propToEditValue(props[f.name], f.type);
   }
 
-  return { id: page.id, title, done, price, links, note, address, values, extra, edit, flagged };
+  return {
+    id: page.id,
+    title,
+    done,
+    price,
+    links,
+    note,
+    address,
+    values,
+    extra,
+    edit,
+    flagged,
+    conditionTypes,
+    conditionUrl,
+  };
 }

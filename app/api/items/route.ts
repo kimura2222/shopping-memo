@@ -37,6 +37,8 @@ export async function GET(request: Request) {
       titleNumberProp: null,
       noteProp: "メモ",
       urlProps: [],
+      conditionProp: null,
+      conditionUrlProp: null,
     };
     return NextResponse.json(res);
   }
@@ -85,6 +87,8 @@ export async function GET(request: Request) {
       titleNumberProp: schema.titleNumberName,
       noteProp: schema.noteName,
       urlProps: schema.urlNames,
+      conditionProp: schema.conditionalName,
+      conditionUrlProp: schema.conditionUrlName,
     };
     return NextResponse.json(res);
   } catch (err: any) {
@@ -106,6 +110,8 @@ export async function GET(request: Request) {
       titleNumberProp: null,
       noteProp: null,
       urlProps: [],
+      conditionProp: null,
+      conditionUrlProp: null,
       error:
         (typeof err?.body === "string" ? err.body : null) ??
         err?.message ??

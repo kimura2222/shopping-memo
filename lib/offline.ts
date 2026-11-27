@@ -25,6 +25,8 @@ export interface CachedData {
   titleNumberProp?: string | null;
   noteProp: string | null;
   urlProps: string[];
+  conditionProp?: string | null;
+  conditionUrlProp?: string | null;
 }
 
 export interface QueueOp {

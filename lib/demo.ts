@@ -49,6 +49,8 @@ function it(
     extra,
     edit: {},
     flagged: false,
+    conditionTypes: [],
+    conditionUrl: null,
   };
 }
 

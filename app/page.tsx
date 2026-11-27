@@ -177,6 +177,9 @@ export default function Home() {
   const [titleNumberProp, setTitleNumberProp] = useState<string | null>(null);
   const [noteProp, setNoteProp] = useState<string | null>(null);
   const [urlProps, setUrlProps] = useState<string[]>([]);
+  // 条件付き(要認証)の列。選択式はタグ表示せずバッジで見せる
+  const [conditionProp, setConditionProp] = useState<string | null>(null);
+  const [conditionUrlProp, setConditionUrlProp] = useState<string | null>(null);
   const [editing, setEditing] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Record<string, Record<string, EditValue>>>({});
 
@@ -195,6 +198,8 @@ export default function Home() {
     setTitleNumberProp(data.titleNumberProp ?? null);
     setNoteProp(data.noteProp ?? null);
     setUrlProps(data.urlProps ?? []);
+    setConditionProp(data.conditionProp ?? null);
+    setConditionUrlProp(data.conditionUrlProp ?? null);
     setDemo(data.demo ?? false);
     if (fromCache) {
       setGroupBy(data.defaultGroup ?? NO_GROUP);
@@ -488,9 +493,11 @@ export default function Home() {
       titleNumberProp,
       noteProp,
       urlProps,
+      conditionProp,
+      conditionUrlProp,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, fields, groupBy, doneProp, priceProp, statusProp, statusComplete, statusTodo, demo, loading, editableFields, titleParts, titleNumberProp, noteProp, urlProps, activeDb]);
+  }, [items, fields, groupBy, doneProp, priceProp, statusProp, statusComplete, statusTodo, demo, loading, editableFields, titleParts, titleNumberProp, noteProp, urlProps, conditionProp, conditionUrlProp, activeDb]);
 
   const fieldMap = useMemo(() => {
     const m = new Map<string, GroupField>();
@@ -641,8 +648,10 @@ export default function Home() {
     let note = item.note;
     if (noteProp && noteProp in d) note = asStr(d[noteProp]) || null;
 
-    const links = urlProps.length
-      ? urlProps
+    // 条件URLも詳細の中に並べる(サーバー側と同じ並び: 通常のURL列 → 条件URL)
+    const linkProps = [...urlProps, ...(conditionUrlProp ? [conditionUrlProp] : [])];
+    const links = linkProps.length
+      ? linkProps
           .map((n) => ({ label: n, url: asStr(d[n]) }))
           .filter((l) => l.url)
       : item.links;
@@ -654,7 +663,17 @@ export default function Home() {
         values[f.name] = Array.isArray(dv) ? dv : dv ? [String(dv)] : [];
       }
     }
-    return { title, price, note, links, values };
+
+    // 選択式の条件付き列・条件URLを編集したら、バッジもすぐ切り替える(チェック式は編集対象外)
+    let { flagged, conditionTypes, conditionUrl } = item;
+    if (conditionProp && conditionProp in d) {
+      conditionTypes = values[conditionProp] ?? [];
+      flagged = conditionTypes.length > 0;
+    }
+    if (conditionUrlProp && conditionUrlProp in d) {
+      conditionUrl = asStr(d[conditionUrlProp]) || null;
+    }
+    return { title, price, note, links, values, flagged, conditionTypes, conditionUrl };
   }
 
   async function saveEdit(item: ShoppingItem) {
@@ -751,6 +770,41 @@ export default function Home() {
           />
         );
     }
+  }
+
+  // 条件付きバッジ。URLを選んでいて条件URLがあればページを直接開き、
+  // それ以外(画像など)は詳細を開く(画像はページ本文に貼ってある)。
+  function renderConditionBadge(item: ShoppingItem) {
+    const types = item.conditionTypes;
+    const label = types.length ? `要認証 ${types.join("・")}` : "要認証";
+    const wantsUrl = types.length === 0 || types.some((t) => /url|リンク|ページ|web/i.test(t));
+    if (item.conditionUrl && wantsUrl) {
+      return (
+        <a
+          className="flag-badge flag-action"
+          href={item.conditionUrl}
+          target="_blank"
+          rel="noreferrer"
+          title="条件のページを開く"
+        >
+          {label} ↗
+        </a>
+      );
+    }
+    // チェック式で条件の中身が無いものは、今までどおりの表示だけのバッジ
+    if (types.length === 0) return <span className="flag-badge">{label}</span>;
+    return (
+      <button
+        type="button"
+        className="flag-badge flag-action"
+        onClick={() => {
+          if (!expanded.has(item.id)) toggleDetail(item);
+        }}
+        title="詳細(条件の画像など)を開く"
+      >
+        {label} ▾
+      </button>
+    );
   }
 
   async function toggleDetail(item: ShoppingItem) {
@@ -1043,7 +1097,7 @@ export default function Home() {
                     <div className="item-body">
                       <div className="item-row">
                         <span className="item-title">
-                          {item.flagged && <span className="flag-badge">要認証</span>}
+                          {item.flagged && renderConditionBadge(item)}
                           {item.title}
                         </span>
                         {item.price != null && (
@@ -1054,7 +1108,7 @@ export default function Home() {
                       <div className="item-meta">
                         {/* 編集可能な単一値フィールド(状態など)はドロップダウン */}
                         {fields
-                          .filter((f) => f.editable)
+                          .filter((f) => f.editable && f.name !== conditionProp)
                           .map((f) => {
                             const cur = item.values[f.name]?.[0] ?? "";
                             const c = optionColor(f.name, cur);
@@ -1079,7 +1133,7 @@ export default function Home() {
 
                         {/* multi_select(ジャンル・優先度など)は色付きチップ */}
                         {fields
-                          .filter((f) => !f.editable)
+                          .filter((f) => !f.editable && f.name !== conditionProp)
                           .flatMap((f) =>
                             (item.values[f.name] ?? []).map((v) => {
                               const c = optionColor(f.name, v);
